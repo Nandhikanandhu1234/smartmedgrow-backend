@@ -1,3 +1,4 @@
+import io
 import os
 from pathlib import Path
 
@@ -5,6 +6,7 @@ import requests
 from dotenv import load_dotenv
 from flask import Flask, jsonify, request
 from flask_cors import CORS
+from PIL import Image
 from werkzeug.exceptions import RequestEntityTooLarge
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -68,20 +70,22 @@ def identify_plant_image(endpoint):
     if not image_bytes:
         return jsonify({"success": False, "error": "The uploaded image is empty."}), 400
 
-    files = {
-        "images": (
-            image.filename,
-            image_bytes,
-            image.mimetype
-        )
-    }
+    try:
+        img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+        img.thumbnail((1024, 1024))
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=80)
+        image_bytes = buf.getvalue()
+    except Exception:
+        pass
+    files = {"images": ("plant.jpg", image_bytes, "image/jpeg")}
 
     try:
         response = requests.post(
             f"{PLANTNET_BASE_URL}/{endpoint}",
             params={"api-key": PLANTNET_API_KEY},
             files=files,
-            timeout=(10, 90)
+            timeout=(30, 180)
         )
     except requests.Timeout:
         return jsonify({
